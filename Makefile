@@ -1,60 +1,68 @@
 # Компилятор и флаги
 CC = gcc
-CFLAGS = -Wall -Wextra -pedantic -std=c99 -g
-LDFLAGS =
-LDLIBS = -lncurses -lm
-
-# Имя исполняемого файла
-TARGET = program
+CFLAGS = -Wall -Wextra -std=c99 -I./src
+LDFLAGS = -lncurses -lm
 
 # Директории
 SRCDIR = src
-OBJDIR = obj
-DEPDIR = .deps
+BUILDDIR = build
+TARGET = program
+SAVES = saves
 
 # Исходные файлы
 SOURCES = $(wildcard $(SRCDIR)/*.c)
-OBJECTS = $(patsubst $(SRCDIR)/%.c,$(OBJDIR)/%.o,$(SOURCES))
-DEPS = $(patsubst $(SRCDIR)/%.c,$(DEPDIR)/%.d,$(SOURCES))
+OBJECTS = $(patsubst $(SRCDIR)/%.c,$(BUILDDIR)/%.o,$(SOURCES))
 
-# Создаем необходимые директории
-$(shell mkdir -p $(OBJDIR) $(DEPDIR))
+# Цель по умолчанию
+all: $(TARGET)
 
-# Основная цель
+# Линковка объектных файлов в исполняемый файл
 $(TARGET): $(OBJECTS)
-	$(CC) $(LDFLAGS) $^ $(LDLIBS) -o $@
+	$(CC) $^ -o $@ $(LDFLAGS)
 
-# Правило для компиляции .c в .o с генерацией зависимостей
-$(OBJDIR)/%.o: $(SRCDIR)/%.c
-	$(CC) $(CFLAGS) -MMD -MF $(DEPDIR)/$*.d -MP -c $< -o $@
+# Компиляция .c файлов в .o файлы
+$(BUILDDIR)/%.o: $(SRCDIR)/%.c | $(BUILDDIR)
+	$(CC) $(CFLAGS) -c $< -o $@
 
-# Подключаем файлы зависимостей
--include $(DEPS)
+# Создание директории build
+$(BUILDDIR):
+	mkdir -p $(BUILDDIR)
+
+$(SAVES):
+	mkdir -p $(SAVES)
 
 # Очистка
 clean:
-	rm -rf $(OBJDIR) $(DEPDIR) $(TARGET)
+	rm -rf $(BUILDDIR) $(TARGET) $(SAVES)
 
-# Пересборка
-rebuild: clean $(TARGET)
+# Установка (опционально)
+install: $(TARGET)
+	cp $(TARGET) /usr/local/bin/
 
-# Запуск программы с настройками терминала для ncurses
+# Запуск с проверкой наличия библиотек
 run: $(TARGET)
 	./$(TARGET)
 
+# Проверка зависимостей
+check-deps:
+	@echo "Проверка наличия библиотек..."
+	@pkg-config --exists ncurses || echo "ВНИМАНИЕ: ncurses не найдена через pkg-config"
+	@echo "Для установки ncurses на Ubuntu/Debian: sudo apt-get install libncurses-dev"
+	@echo "Для установки ncurses на Fedora: sudo dnf install ncurses-devel"
+	@echo "Для установки ncurses на Arch: sudo pacman -S ncurses"
+
 # Отладка
+debug: CFLAGS += -g -O0
 debug: $(TARGET)
-	gdb ./$(TARGET)
 
-# Просмотр зависимостей
-show-deps:
-	@echo "Source files: $(SOURCES)"
-	@echo "Object files: $(OBJECTS)"
-	@echo "Dependency files: $(DEPS)"
+# Оптимизированная сборка
+release: CFLAGS += -O3 -DNDEBUG
+release: $(TARGET)
 
-# Установка зависимостей (для Ubuntu/Debian)
-install-deps:
-	sudo apt-get update
-	sudo apt-get install libncurses-dev
+# Показать переменные
+vars:
+	@echo "SOURCES: $(SOURCES)"
+	@echo "OBJECTS: $(OBJECTS)"
+	@echo "TARGET: $(TARGET)"
 
-.PHONY: clean rebuild run debug show-deps install-deps
+.PHONY: all clean install run check-deps debug release vars
